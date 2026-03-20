@@ -1,0 +1,980 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Catan Night</title>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <style>
+    :root {
+      --bg: #0e1417;
+      --panel: rgba(20, 28, 32, 0.88);
+      --panel-2: rgba(30, 39, 44, 0.9);
+      --line: rgba(255,255,255,.08);
+      --text: #f6f7f8;
+      --muted: #98a8ad;
+      --gold: #f4c95d;
+      --sand: #d7b98e;
+      --sea: #2d6f8a;
+      --green: #62b06b;
+      --danger: #ef4444;
+      --shadow: 0 24px 70px rgba(0,0,0,.35);
+      --radius: 22px;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      color: var(--text);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background:
+        radial-gradient(circle at top, rgba(116,88,43,.22), transparent 38%),
+        radial-gradient(circle at right, rgba(45,111,138,.20), transparent 28%),
+        linear-gradient(180deg, #182126 0%, var(--bg) 48%);
+    }
+
+    button, input, select { font: inherit; }
+    button { cursor: pointer; }
+
+    .app { max-width: 1400px; margin: 0 auto; padding: 24px; }
+
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .brand h1 { margin: 0; font-size: clamp(1.8rem, 3vw, 2.5rem); letter-spacing: -.05em; }
+    .brand p { margin: 8px 0 0; color: var(--muted); max-width: 720px; line-height: 1.5; }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: 999px;
+      background: rgba(255,255,255,.06);
+      border: 1px solid var(--line);
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .dot { width: 8px; height: 8px; border-radius: 999px; background: #4ade80; box-shadow: 0 0 18px #4ade80; }
+
+    .panel {
+      background: linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,.02));
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      backdrop-filter: blur(14px);
+      box-shadow: var(--shadow);
+    }
+
+    .hidden { display: none !important; }
+
+    .setup {
+      max-width: 880px;
+      margin: 60px auto 0;
+      padding: 30px;
+    }
+
+    .setup-grid {
+      display: grid;
+      grid-template-columns: 1.15fr .85fr;
+      gap: 22px;
+      align-items: start;
+    }
+
+    .setup h2 { margin: 0 0 12px; font-size: 2rem; letter-spacing: -.04em; }
+    .setup p { margin: 0 0 18px; color: var(--muted); line-height: 1.6; }
+
+    .feature-list {
+      display: grid;
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    .feature {
+      display: flex;
+      gap: 12px;
+      padding: 14px 16px;
+      background: rgba(255,255,255,.03);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+    }
+
+    .feature strong { display: block; margin-bottom: 4px; }
+    .feature span { color: var(--muted); line-height: 1.45; font-size: .95rem; }
+
+    .tile {
+      background: rgba(255,255,255,.03);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 18px;
+    }
+
+    .form-grid { display: grid; gap: 14px; }
+    .field { display: flex; flex-direction: column; gap: 8px; }
+    .field label { color: var(--muted); font-size: .92rem; }
+    .field input, .field select {
+      width: 100%;
+      padding: 14px 16px;
+      border-radius: 14px;
+      border: 1px solid var(--line);
+      background: #13191d;
+      color: var(--text);
+      outline: none;
+    }
+    .field input:focus, .field select:focus {
+      border-color: rgba(244,201,93,.55);
+      box-shadow: 0 0 0 4px rgba(244,201,93,.12);
+    }
+
+    .actions, .stack { display: flex; gap: 12px; flex-wrap: wrap; }
+    .stack { flex-direction: column; }
+
+    .btn {
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 13px 18px;
+      transition: .15s ease;
+    }
+    .btn:hover { transform: translateY(-1px); }
+    .btn.primary { background: linear-gradient(180deg, #f4c95d, #d8a93c); color: #231b08; border-color: transparent; font-weight: 700; }
+    .btn.ghost { background: transparent; }
+    .btn.danger { background: rgba(239,68,68,.12); color: #fecaca; }
+    .btn:disabled { opacity: .4; transform: none; cursor: not-allowed; }
+
+    .room-bar {
+      display: grid;
+      grid-template-columns: 1.2fr .7fr .8fr .8fr;
+      gap: 16px;
+      margin-bottom: 18px;
+      padding: 18px;
+    }
+
+    .stat {
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: rgba(255,255,255,.03);
+      padding: 16px;
+    }
+
+    .label { font-size: .78rem; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+    .value { font-size: 1.55rem; font-weight: 800; letter-spacing: -.04em; margin-top: 8px; }
+    .subtle { color: var(--muted); font-size: .92rem; margin-top: 8px; line-height: 1.45; }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.6fr) 390px;
+      gap: 18px;
+      align-items: start;
+    }
+
+    .main-panel { overflow: hidden; }
+    .main-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      padding: 18px 20px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .main-header h3, .sidebar h3 { margin: 0; font-size: 1.06rem; }
+
+    .players-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 16px;
+      padding: 18px;
+    }
+
+    .player-card {
+      border-radius: 22px;
+      border: 1px solid rgba(255,255,255,.08);
+      padding: 18px;
+      background: linear-gradient(180deg, rgba(255,255,255,.07), rgba(255,255,255,.03));
+      position: relative;
+      overflow: hidden;
+      min-height: 250px;
+    }
+
+    .player-card.active { box-shadow: inset 0 0 0 2px rgba(255,255,255,.22), 0 0 0 1px rgba(255,255,255,.08); }
+
+    .player-card::after {
+      content: "";
+      position: absolute;
+      inset: auto -30px -30px auto;
+      width: 110px;
+      height: 110px;
+      border-radius: 50%;
+      background: rgba(255,255,255,.08);
+      filter: blur(4px);
+    }
+
+    .player-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      margin-bottom: 16px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .player-name { font-size: 1.2rem; font-weight: 800; letter-spacing: -.03em; }
+    .player-role { color: rgba(255,255,255,.78); font-size: .88rem; margin-top: 4px; }
+
+    .tag {
+      padding: 6px 10px;
+      border-radius: 999px;
+      font-size: .76rem;
+      background: rgba(255,255,255,.14);
+      border: 1px solid rgba(255,255,255,.14);
+      white-space: nowrap;
+    }
+
+    .score-ring {
+      width: 96px;
+      height: 96px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      border: 2px solid rgba(255,255,255,.22);
+      background: rgba(0,0,0,.12);
+      margin-bottom: 16px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .score-ring .num { font-size: 2rem; font-weight: 900; letter-spacing: -.06em; }
+    .score-ring .tiny { position: absolute; bottom: 18px; font-size: .72rem; opacity: .8; }
+
+    .metrics {
+      position: relative;
+      z-index: 1;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .metric {
+      border-radius: 14px;
+      background: rgba(0,0,0,.12);
+      border: 1px solid rgba(255,255,255,.08);
+      padding: 10px;
+    }
+    .metric .k { font-size: .74rem; color: rgba(255,255,255,.72); text-transform: uppercase; letter-spacing: .07em; }
+    .metric .v { margin-top: 6px; font-size: 1.1rem; font-weight: 800; }
+
+    .sidebar { padding: 18px; position: sticky; top: 22px; }
+    .turn-card, .control-card, .rules-card {
+      background: rgba(255,255,255,.03);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 16px;
+      margin-top: 14px;
+    }
+
+    .active-player-name { font-size: 1.65rem; font-weight: 900; letter-spacing: -.05em; margin-top: 6px; }
+    .turn-sub { margin-top: 8px; color: var(--muted); line-height: 1.5; }
+
+    .dice-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-top: 14px; }
+    .die-box, .sum-box {
+      border-radius: 16px;
+      background: rgba(0,0,0,.14);
+      border: 1px solid var(--line);
+      padding: 14px 10px;
+      text-align: center;
+    }
+    .die-box .big, .sum-box .big { font-size: 1.7rem; font-weight: 900; letter-spacing: -.05em; }
+    .die-box .label, .sum-box .label { margin-top: 6px; font-size: .74rem; }
+
+    .controls-grid { display: grid; gap: 10px; }
+    .control-row {
+      display: grid;
+      grid-template-columns: 1fr auto auto;
+      gap: 10px;
+      align-items: center;
+      padding: 10px 12px;
+      border-radius: 14px;
+      background: rgba(0,0,0,.12);
+      border: 1px solid var(--line);
+    }
+    .control-row strong { display: block; }
+    .control-row span { color: var(--muted); font-size: .88rem; }
+
+    .mini-btn {
+      min-width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      background: rgba(255,255,255,.07);
+      color: var(--text);
+      font-size: 1.1rem;
+      font-weight: 800;
+    }
+
+    .events {
+      display: grid;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .event-pill {
+      padding: 10px 12px;
+      border-radius: 14px;
+      border: 1px solid var(--line);
+      background: rgba(0,0,0,.14);
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .event-pill.active { outline: 2px solid rgba(244,201,93,.35); background: rgba(244,201,93,.10); }
+
+    .footer-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 12px 16px;
+      border-radius: 999px;
+      background: rgba(8,11,13,.94);
+      border: 1px solid var(--line);
+      box-shadow: var(--shadow);
+      opacity: 0;
+      pointer-events: none;
+      transition: .2s ease;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(-4px); }
+
+    @media (max-width: 1060px) {
+      .setup-grid, .room-bar, .layout { grid-template-columns: 1fr; }
+      .sidebar { position: static; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="topbar">
+      <div class="brand">
+        <h1>Catan Night</h1>
+        <p>A fast shared-room companion for Settlers of Catan — victory points, turn flow, dice, longest road, largest army, and zero bloated profile junk.</p>
+      </div>
+      <div class="chip"><span class="dot"></span><span id="presenceLabel">Not in a room</span></div>
+    </div>
+
+    <section id="setupView" class="panel setup">
+      <div class="setup-grid">
+        <div>
+          <h2>Start a room. Share the code. Play faster.</h2>
+          <p>
+            This is not a big account-based board game app. It is a clean multiplayer companion.
+            One person hosts, everyone joins with a code, and the table gets a beautiful shared scoreboard.
+          </p>
+          <div class="feature-list">
+            <div class="feature"><div>🏝️</div><div><strong>Victory-point clarity</strong><span>Track settlements, cities, dev-point cards, largest army, longest road, and a manual bonus toggle.</span></div></div>
+            <div class="feature"><div>🎲</div><div><strong>Turn + dice flow</strong><span>Roll the shared dice, highlight the current player, and keep the game moving without table confusion.</span></div></div>
+            <div class="feature"><div>⚡</div><div><strong>Minimal by design</strong><span>No logins, no saved campaigns, no permanent stats. Reset the room and start the next game.</span></div></div>
+          </div>
+        </div>
+
+        <div class="tile">
+          <div class="form-grid">
+            <div class="field">
+              <label for="nameInput">Your name</label>
+              <input id="nameInput" maxlength="18" placeholder="Michael" />
+            </div>
+            <div class="field">
+              <label for="joinCodeInput">Room code</label>
+              <input id="joinCodeInput" maxlength="6" placeholder="CAT123" />
+            </div>
+            <div class="field">
+              <label for="colorInput">Player color</label>
+              <select id="colorInput">
+                <option value="#e45757">Red</option>
+                <option value="#3f82f8">Blue</option>
+                <option value="#f0b84f">Orange</option>
+                <option value="#f2f2f2">White</option>
+                <option value="#57b86b">Green</option>
+                <option value="#8c62ff">Purple</option>
+              </select>
+            </div>
+            <div class="actions">
+              <button id="createRoomBtn" class="btn primary">Create Catan night</button>
+              <button id="joinRoomBtn" class="btn">Join with code</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="gameView" class="hidden">
+      <div class="panel room-bar">
+        <div class="stat">
+          <div class="label">Room</div>
+          <div class="value" id="roomCodeDisplay">------</div>
+          <div class="footer-actions">
+            <button id="copyCodeBtn" class="btn">Copy code</button>
+            <button id="copyLinkBtn" class="btn ghost">Copy invite link</button>
+          </div>
+        </div>
+        <div class="stat">
+          <div class="label">Players</div>
+          <div class="value" id="playerCountDisplay">0</div>
+          <div class="subtle">Best with 3–4.</div>
+        </div>
+        <div class="stat">
+          <div class="label">Target</div>
+          <div class="value">10 VP</div>
+          <div class="subtle">First to 10 wins.</div>
+        </div>
+        <div class="stat">
+          <div class="label">Status</div>
+          <div class="value" id="statusDisplay">Waiting</div>
+          <div class="subtle" id="winnerText">No winner yet.</div>
+        </div>
+      </div>
+
+      <div class="layout">
+        <section class="panel main-panel">
+          <div class="main-header">
+            <h3>Table overview</h3>
+            <div class="chip"><span id="turnBadge">Waiting</span></div>
+          </div>
+          <div id="playersGrid" class="players-grid"></div>
+        </section>
+
+        <aside class="panel sidebar">
+          <h3>Game flow</h3>
+          <div class="turn-card">
+            <div class="label">Current turn</div>
+            <div class="active-player-name" id="activePlayerName">—</div>
+            <div class="turn-sub" id="turnSub">Create or join a room to start.</div>
+            <div class="dice-row">
+              <div class="die-box"><div class="big" id="die1">—</div><div class="label">Die 1</div></div>
+              <div class="die-box"><div class="big" id="die2">—</div><div class="label">Die 2</div></div>
+              <div class="sum-box"><div class="big" id="diceTotal">—</div><div class="label">Total</div></div>
+            </div>
+            <div class="footer-actions">
+              <button id="rollDiceBtn" class="btn primary">Roll dice</button>
+              <button id="nextTurnBtn" class="btn">Next turn</button>
+            </div>
+          </div>
+
+          <div class="control-card">
+            <div class="label">Active player controls</div>
+            <div class="controls-grid" id="controlsGrid"></div>
+            <div class="events" id="eventsGrid"></div>
+            <div class="footer-actions">
+              <button id="undoBtn" class="btn">Undo</button>
+              <button id="resetBtn" class="btn danger">Reset game</button>
+              <button id="leaveBtn" class="btn ghost">Leave room</button>
+            </div>
+          </div>
+
+          <div class="rules-card">
+            <div class="label">Included scoring logic</div>
+            <div class="subtle">Settlements = 1 VP. Cities = 2 VP. Largest Army = +2. Longest Road = +2. Dev cards here are victory-point dev cards only. Manual bonus is for odd table variants or cleanup.</div>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const setupView = document.getElementById('setupView');
+    const gameView = document.getElementById('gameView');
+    const nameInput = document.getElementById('nameInput');
+    const joinCodeInput = document.getElementById('joinCodeInput');
+    const colorInput = document.getElementById('colorInput');
+    const createRoomBtn = document.getElementById('createRoomBtn');
+    const joinRoomBtn = document.getElementById('joinRoomBtn');
+    const presenceLabel = document.getElementById('presenceLabel');
+    const roomCodeDisplay = document.getElementById('roomCodeDisplay');
+    const playerCountDisplay = document.getElementById('playerCountDisplay');
+    const statusDisplay = document.getElementById('statusDisplay');
+    const winnerText = document.getElementById('winnerText');
+    const turnBadge = document.getElementById('turnBadge');
+    const playersGrid = document.getElementById('playersGrid');
+    const activePlayerName = document.getElementById('activePlayerName');
+    const turnSub = document.getElementById('turnSub');
+    const die1El = document.getElementById('die1');
+    const die2El = document.getElementById('die2');
+    const diceTotalEl = document.getElementById('diceTotal');
+    const controlsGrid = document.getElementById('controlsGrid');
+    const eventsGrid = document.getElementById('eventsGrid');
+    const rollDiceBtn = document.getElementById('rollDiceBtn');
+    const nextTurnBtn = document.getElementById('nextTurnBtn');
+    const undoBtn = document.getElementById('undoBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const leaveBtn = document.getElementById('leaveBtn');
+    const copyCodeBtn = document.getElementById('copyCodeBtn');
+    const copyLinkBtn = document.getElementById('copyLinkBtn');
+    const toastEl = document.getElementById('toast');
+
+    const params = new URLSearchParams(location.search);
+    if (params.get('room')) joinCodeInput.value = params.get('room').toUpperCase();
+
+    const DEFAULT_COLORS = ['#e45757','#3f82f8','#f0b84f','#f2f2f2','#57b86b','#8c62ff'];
+
+    const app = {
+      peer: null,
+      roomCode: null,
+      myId: null,
+      myName: '',
+      myColor: DEFAULT_COLORS[0],
+      hostId: null,
+      isHost: false,
+      connToHost: null,
+      hostConnections: new Map(),
+      state: null,
+      history: [],
+    };
+
+    function normalizeCode(value) {
+      return value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+    }
+
+    function generateCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let out = '';
+      for (let i = 0; i < 6; i++) out += chars[Math.floor(Math.random() * chars.length)];
+      return out;
+    }
+
+    function showToast(message) {
+      toastEl.textContent = message;
+      toastEl.classList.add('show');
+      clearTimeout(showToast.timer);
+      showToast.timer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+    }
+
+    function deepClone(obj) {
+      return JSON.parse(JSON.stringify(obj));
+    }
+
+    function makePlayer(id, name, color) {
+      return {
+        id,
+        name,
+        color,
+        settlements: 2,
+        cities: 0,
+        devVp: 0,
+        roadLength: 0,
+        knights: 0,
+        longestRoad: false,
+        largestArmy: false,
+        manualBonus: 0,
+      };
+    }
+
+    function createInitialState(roomCode, host) {
+      return {
+        roomCode,
+        players: [host],
+        activePlayerIndex: 0,
+        dice: { a: null, b: null, total: null },
+        winnerId: null,
+      };
+    }
+
+    function calcPoints(player) {
+      return player.settlements + (player.cities * 2) + player.devVp + (player.longestRoad ? 2 : 0) + (player.largestArmy ? 2 : 0) + player.manualBonus;
+    }
+
+    function winnerPlayer(state) {
+      return state.players.find((p) => p.id === state.winnerId) || null;
+    }
+
+    function recalcWinner(state) {
+      const found = state.players.find((p) => calcPoints(p) >= 10);
+      state.winnerId = found ? found.id : null;
+      if (state.activePlayerIndex >= state.players.length) state.activePlayerIndex = 0;
+    }
+
+    function setExclusiveBadge(state, field, playerId) {
+      state.players.forEach((p) => { p[field] = p.id === playerId ? !p[field] : false; });
+      const owner = state.players.find((p) => p[field]);
+      if (!owner) return;
+      if (field === 'largestArmy' && owner.knights < 3) owner.knights = 3;
+      if (field === 'longestRoad' && owner.roadLength < 5) owner.roadLength = 5;
+    }
+
+    function updatePlayerValue(player, field, delta) {
+      const bounds = {
+        settlements: [0, 5],
+        cities: [0, 4],
+        devVp: [0, 5],
+        roadLength: [0, 15],
+        knights: [0, 12],
+        manualBonus: [0, 5],
+      };
+      const [min, max] = bounds[field];
+      player[field] = Math.min(max, Math.max(min, player[field] + delta));
+      if (field === 'cities' && player.settlements + player.cities > 5) {
+        player.settlements = Math.max(0, 5 - player.cities);
+      }
+      if (field === 'settlements' && player.settlements + player.cities > 5) {
+        player.settlements = Math.max(0, 5 - player.cities);
+      }
+      if (field === 'roadLength' && player.longestRoad && player.roadLength < 5) player.longestRoad = false;
+      if (field === 'knights' && player.largestArmy && player.knights < 3) player.largestArmy = false;
+    }
+
+    function hostBroadcast(payload) {
+      for (const conn of app.hostConnections.values()) {
+        if (conn.open) conn.send(payload);
+      }
+    }
+
+    function syncState() {
+      if (!app.isHost || !app.state) return;
+      recalcWinner(app.state);
+      hostBroadcast({ type: 'state', state: deepClone(app.state) });
+      render();
+    }
+
+    function handleHostAction(message, senderId) {
+      if (!app.isHost || !app.state) return;
+      switch (message.type) {
+        case 'join': {
+          if (app.state.players.some((p) => p.id === senderId)) return;
+          const colorTaken = new Set(app.state.players.map((p) => p.color));
+          let color = message.color || DEFAULT_COLORS[0];
+          if (colorTaken.has(color)) color = DEFAULT_COLORS.find((c) => !colorTaken.has(c)) || color;
+          app.state.players.push(makePlayer(senderId, (message.name || 'Player').slice(0,18), color));
+          syncState();
+          showToast(`${message.name || 'Player'} joined`);
+          break;
+        }
+        case 'leave': {
+          const idx = app.state.players.findIndex((p) => p.id === senderId);
+          if (idx !== -1) {
+            const [removed] = app.state.players.splice(idx, 1);
+            if (!app.state.players.length) {
+              app.state = createInitialState(app.roomCode, makePlayer(app.myId, app.myName, app.myColor));
+            }
+            syncState();
+            if (removed) showToast(`${removed.name} left`);
+          }
+          break;
+        }
+        case 'next-turn': {
+          if (!app.state.players.length) return;
+          app.history.push(deepClone(app.state));
+          app.state.activePlayerIndex = (app.state.activePlayerIndex + 1) % app.state.players.length;
+          syncState();
+          break;
+        }
+        case 'roll-dice': {
+          app.history.push(deepClone(app.state));
+          const a = 1 + Math.floor(Math.random() * 6);
+          const b = 1 + Math.floor(Math.random() * 6);
+          app.state.dice = { a, b, total: a + b };
+          syncState();
+          break;
+        }
+        case 'adjust': {
+          const player = app.state.players.find((p) => p.id === message.playerId);
+          if (!player) return;
+          app.history.push(deepClone(app.state));
+          updatePlayerValue(player, message.field, Number(message.delta));
+          syncState();
+          break;
+        }
+        case 'toggle-award': {
+          app.history.push(deepClone(app.state));
+          setExclusiveBadge(app.state, message.field, message.playerId);
+          syncState();
+          break;
+        }
+        case 'undo': {
+          const prev = app.history.pop();
+          if (prev) {
+            app.state = prev;
+            syncState();
+          }
+          break;
+        }
+        case 'reset': {
+          app.history = [];
+          app.state.players = app.state.players.map((p) => makePlayer(p.id, p.name, p.color));
+          app.state.activePlayerIndex = 0;
+          app.state.dice = { a: null, b: null, total: null };
+          app.state.winnerId = null;
+          syncState();
+          break;
+        }
+      }
+    }
+
+    function wireHostConnection(conn) {
+      app.hostConnections.set(conn.peer, conn);
+      conn.on('data', (message) => handleHostAction(message, conn.peer));
+      conn.on('open', () => { if (app.state) conn.send({ type: 'state', state: deepClone(app.state) }); });
+      conn.on('close', () => {
+        app.hostConnections.delete(conn.peer);
+        handleHostAction({ type: 'leave' }, conn.peer);
+      });
+      conn.on('error', () => app.hostConnections.delete(conn.peer));
+    }
+
+    function createPeer(peerId) {
+      return new Peer(peerId, {
+        debug: 1,
+        config: { iceServers: [
+          { urls: 'stun:stun.l.google.com:19302' },
+          { urls: 'stun:global.stun.twilio.com:3478' }
+        ] }
+      });
+    }
+
+    function enterGame() {
+      setupView.classList.add('hidden');
+      gameView.classList.remove('hidden');
+      presenceLabel.textContent = app.isHost ? `Hosting ${app.roomCode}` : `In room ${app.roomCode}`;
+      render();
+    }
+
+    function cleanupAndReturn() {
+      try { app.connToHost?.close(); } catch {}
+      try { app.peer?.disconnect(); } catch {}
+      try { app.peer?.destroy(); } catch {}
+      app.hostConnections?.forEach(c => { try { c.close(); } catch {} });
+      app.peer = null;
+      app.connToHost = null;
+      app.hostConnections = new Map();
+      app.state = null;
+      app.history = [];
+      app.roomCode = null;
+      app.hostId = null;
+      app.myId = null;
+      app.isHost = false;
+      setupView.classList.remove('hidden');
+      gameView.classList.add('hidden');
+      presenceLabel.textContent = 'Not in a room';
+    }
+
+    function startHost() {
+      const name = (nameInput.value || '').trim().slice(0,18) || 'Host';
+      const color = colorInput.value;
+      const roomCode = generateCode();
+      app.myName = name;
+      app.myColor = color;
+      app.roomCode = roomCode;
+      app.hostId = roomCode;
+      app.myId = roomCode;
+      app.isHost = true;
+      app.history = [];
+      app.state = createInitialState(roomCode, makePlayer(roomCode, name, color));
+      app.peer = createPeer(roomCode);
+      app.peer.on('open', () => { enterGame(); syncState(); showToast(`Room ${roomCode} created`); });
+      app.peer.on('connection', wireHostConnection);
+      app.peer.on('error', (err) => { console.error(err); showToast('Could not create room'); cleanupAndReturn(); });
+    }
+
+    function joinHost() {
+      const name = (nameInput.value || '').trim().slice(0,18) || 'Player';
+      const color = colorInput.value;
+      const roomCode = normalizeCode(joinCodeInput.value);
+      if (!roomCode) return showToast('Enter a room code');
+      joinCodeInput.value = roomCode;
+      app.myName = name;
+      app.myColor = color;
+      app.roomCode = roomCode;
+      app.hostId = roomCode;
+      app.isHost = false;
+      app.myId = `p-${crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2)}`;
+      app.peer = createPeer(app.myId);
+      app.peer.on('open', () => {
+        const conn = app.peer.connect(roomCode, { reliable: true });
+        app.connToHost = conn;
+        conn.on('open', () => { conn.send({ type: 'join', name, color }); enterGame(); showToast(`Joined ${roomCode}`); });
+        conn.on('data', (message) => { if (message.type === 'state') { app.state = message.state; render(); } });
+        conn.on('close', () => { showToast('Room disconnected'); cleanupAndReturn(); });
+        conn.on('error', (err) => { console.error(err); showToast('Could not join room'); cleanupAndReturn(); });
+      });
+      app.peer.on('error', (err) => { console.error(err); showToast('Could not join room'); cleanupAndReturn(); });
+    }
+
+    function sendAction(action) {
+      if (app.isHost) handleHostAction(action, app.myId);
+      else if (app.connToHost?.open) app.connToHost.send(action);
+    }
+
+    function activePlayer() {
+      if (!app.state || !app.state.players.length) return null;
+      return app.state.players[app.state.activePlayerIndex] || null;
+    }
+
+    function renderPlayers() {
+      playersGrid.innerHTML = '';
+      if (!app.state) return;
+      const winner = winnerPlayer(app.state);
+      app.state.players.forEach((player, index) => {
+        const card = document.createElement('div');
+        const active = index === app.state.activePlayerIndex;
+        card.className = `player-card ${active ? 'active' : ''}`;
+        card.style.background = `linear-gradient(180deg, ${hexToRgba(player.color, .34)}, ${hexToRgba(player.color, .16)})`;
+        card.innerHTML = `
+          <div class="player-top">
+            <div>
+              <div class="player-name">${escapeHtml(player.name)}</div>
+              <div class="player-role">${active ? 'Current turn' : 'At the table'}</div>
+            </div>
+            <div class="tag">${winner?.id === player.id ? 'Winner' : active ? 'Active' : 'Player'}</div>
+          </div>
+          <div class="score-ring">
+            <div class="num">${calcPoints(player)}</div>
+            <div class="tiny">victory points</div>
+          </div>
+          <div class="metrics">
+            <div class="metric"><div class="k">Settlements</div><div class="v">${player.settlements}</div></div>
+            <div class="metric"><div class="k">Cities</div><div class="v">${player.cities}</div></div>
+            <div class="metric"><div class="k">Knights</div><div class="v">${player.knights}</div></div>
+            <div class="metric"><div class="k">Road</div><div class="v">${player.roadLength}</div></div>
+            <div class="metric"><div class="k">VP cards</div><div class="v">${player.devVp}</div></div>
+            <div class="metric"><div class="k">Bonuses</div><div class="v">${(player.longestRoad ? 2 : 0) + (player.largestArmy ? 2 : 0) + player.manualBonus}</div></div>
+          </div>
+        `;
+        playersGrid.appendChild(card);
+      });
+    }
+
+    function renderControls() {
+      const player = activePlayer();
+      controlsGrid.innerHTML = '';
+      eventsGrid.innerHTML = '';
+      if (!player) return;
+
+      const rows = [
+        ['settlements', 'Settlements', '1 VP each'],
+        ['cities', 'Cities', '2 VP each'],
+        ['devVp', 'Victory-point cards', 'Hidden VP dev cards'],
+        ['roadLength', 'Road length', 'For longest road checks'],
+        ['knights', 'Knights played', 'For largest army checks'],
+        ['manualBonus', 'Manual bonus', 'Variant / cleanup points'],
+      ];
+
+      rows.forEach(([field, label, hint]) => {
+        const row = document.createElement('div');
+        row.className = 'control-row';
+        row.innerHTML = `
+          <div><strong>${label}</strong><span>${hint}</span></div>
+          <button class="mini-btn" data-field="${field}" data-delta="-1">−</button>
+          <button class="mini-btn" data-field="${field}" data-delta="1">+</button>
+        `;
+        controlsGrid.appendChild(row);
+      });
+
+      const events = [
+        ['longestRoad', 'Longest Road', player.longestRoad, 'Exclusive +2 VP'],
+        ['largestArmy', 'Largest Army', player.largestArmy, 'Exclusive +2 VP'],
+      ];
+
+      events.forEach(([field, label, active, hint]) => {
+        const el = document.createElement('button');
+        el.className = `event-pill ${active ? 'active' : ''}`;
+        el.dataset.field = field;
+        el.innerHTML = `<span><strong>${label}</strong><br><span style="color: var(--muted); font-size: .88rem;">${hint}</span></span><span>${active ? 'On' : 'Off'}</span>`;
+        eventsGrid.appendChild(el);
+      });
+
+      controlsGrid.querySelectorAll('.mini-btn').forEach((btn) => {
+        btn.addEventListener('click', () => sendAction({
+          type: 'adjust',
+          playerId: player.id,
+          field: btn.dataset.field,
+          delta: Number(btn.dataset.delta)
+        }));
+      });
+
+      eventsGrid.querySelectorAll('.event-pill').forEach((btn) => {
+        btn.addEventListener('click', () => sendAction({ type: 'toggle-award', playerId: player.id, field: btn.dataset.field }));
+      });
+    }
+
+    function render() {
+      if (!app.state) return;
+      const player = activePlayer();
+      const winner = winnerPlayer(app.state);
+
+      roomCodeDisplay.textContent = app.roomCode || '------';
+      playerCountDisplay.textContent = String(app.state.players.length);
+      statusDisplay.textContent = winner ? 'Game won' : 'Live';
+      winnerText.textContent = winner ? `${winner.name} reached ${calcPoints(winner)} VP.` : 'No winner yet.';
+      turnBadge.textContent = winner ? `${winner.name} wins` : player ? `${player.name}'s turn` : 'Waiting';
+
+      activePlayerName.textContent = player ? player.name : '—';
+      turnSub.textContent = winner
+        ? `${winner.name} has enough points. You can keep tracking or reset for the next round.`
+        : player ? `Adjust ${player.name}'s board state, roll shared dice, and move to the next turn.` : 'Waiting for players.';
+
+      die1El.textContent = app.state.dice.a ?? '—';
+      die2El.textContent = app.state.dice.b ?? '—';
+      diceTotalEl.textContent = app.state.dice.total ?? '—';
+
+      undoBtn.disabled = app.isHost ? app.history.length === 0 : false;
+      renderPlayers();
+      renderControls();
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function hexToRgba(hex, alpha) {
+      const cleaned = hex.replace('#', '');
+      const value = cleaned.length === 3
+        ? cleaned.split('').map(ch => ch + ch).join('')
+        : cleaned;
+      const num = parseInt(value, 16);
+      const r = (num >> 16) & 255;
+      const g = (num >> 8) & 255;
+      const b = num & 255;
+      return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    }
+
+    createRoomBtn.addEventListener('click', startHost);
+    joinRoomBtn.addEventListener('click', joinHost);
+    joinCodeInput.addEventListener('input', () => joinCodeInput.value = normalizeCode(joinCodeInput.value));
+    nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') createRoomBtn.click(); });
+    joinCodeInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') joinRoomBtn.click(); });
+    rollDiceBtn.addEventListener('click', () => sendAction({ type: 'roll-dice' }));
+    nextTurnBtn.addEventListener('click', () => sendAction({ type: 'next-turn' }));
+    undoBtn.addEventListener('click', () => sendAction({ type: 'undo' }));
+    resetBtn.addEventListener('click', () => sendAction({ type: 'reset' }));
+    leaveBtn.addEventListener('click', () => {
+      if (!app.isHost) sendAction({ type: 'leave' });
+      cleanupAndReturn();
+    });
+    copyCodeBtn.addEventListener('click', async () => {
+      await navigator.clipboard.writeText(app.roomCode || '');
+      showToast('Room code copied');
+    });
+    copyLinkBtn.addEventListener('click', async () => {
+      const url = `${location.origin}${location.pathname}?room=${app.roomCode}`;
+      await navigator.clipboard.writeText(url);
+      showToast('Invite link copied');
+    });
+  </script>
+</body>
+</html>
