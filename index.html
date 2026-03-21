@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Catan Night</title>
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <style>
@@ -22,7 +22,7 @@
       --radius: 22px;
     }
 
-    * { box-sizing: border-box; }
+    * { box-sizing: border-box; touch-action: manipulation; }
     html, body {
       margin: 0;
       min-height: 100%;
@@ -527,6 +527,36 @@
     const params = new URLSearchParams(location.search);
     if (params.get('room')) joinCodeInput.value = params.get('room').toUpperCase();
 
+    // ── LocalStorage persistence ───────────────────────────────────────────
+    const LS_KEY = 'catan-night-session';
+
+    function saveSession() {
+      if (!app.isHost || !app.state) return;
+      try {
+        localStorage.setItem(LS_KEY, JSON.stringify({
+          roomCode: app.roomCode,
+          myName: app.myName,
+          myColor: app.myColor,
+          state: app.state,
+          savedAt: Date.now(),
+        }));
+      } catch {}
+    }
+
+    function loadSession() {
+      try {
+        const raw = localStorage.getItem(LS_KEY);
+        if (!raw) return null;
+        const saved = JSON.parse(raw);
+        if (Date.now() - saved.savedAt > 86400000) { localStorage.removeItem(LS_KEY); return null; }
+        return saved;
+      } catch { return null; }
+    }
+
+    function clearSession() {
+      try { localStorage.removeItem(LS_KEY); } catch {}
+    }
+
     const DEFAULT_COLORS = ['#e45757','#3f82f8','#f0b84f','#f2f2f2','#57b86b','#8c62ff'];
 
     const app = {
@@ -644,6 +674,7 @@
       if (!app.isHost || !app.state) return;
       recalcWinner(app.state);
       hostBroadcast({ type: 'state', state: deepClone(app.state) });
+      saveSession();
       render();
     }
 
@@ -763,9 +794,27 @@
       app.hostId = null;
       app.myId = null;
       app.isHost = false;
+      clearSession();
       setupView.classList.remove('hidden');
       gameView.classList.add('hidden');
       presenceLabel.textContent = 'Not in a room';
+    }
+
+    function restoreHostSession(saved) {
+      app.myName = saved.myName;
+      app.myColor = saved.myColor || DEFAULT_COLORS[0];
+      app.roomCode = saved.roomCode;
+      app.hostId = saved.roomCode;
+      app.myId = saved.roomCode;
+      app.isHost = true;
+      app.state = saved.state;
+      app.history = [];
+      app.hostConnections = new Map();
+
+      app.peer = createPeer(saved.roomCode);
+      app.peer.on('open', () => { enterGame(); syncState(); showToast(`Session restored — room ${saved.roomCode}`); });
+      app.peer.on('connection', wireHostConnection);
+      app.peer.on('error', () => { clearSession(); showToast('Could not restore session. Starting fresh.'); cleanupAndReturn(); });
     }
 
     function startHost() {
@@ -975,6 +1024,29 @@
       await navigator.clipboard.writeText(url);
       showToast('Invite link copied');
     });
+
+    // Auto-restore host session on page load
+    (function () {
+      const saved = loadSession();
+      if (saved) {
+        nameInput.value = saved.myName || '';
+        const banner = document.createElement('div');
+        banner.style.cssText = 'margin-top:14px;padding:14px 16px;border-radius:14px;border:1px solid rgba(244,201,93,.4);background:rgba(244,201,93,.10);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;';
+        banner.innerHTML = `<span style="color:#fde68a;">Game in progress found — room <strong>${saved.roomCode}</strong>.</span>`;
+        const btnRestore = document.createElement('button');
+        btnRestore.className = 'btn primary';
+        btnRestore.textContent = 'Restore game';
+        const btnDiscard = document.createElement('button');
+        btnDiscard.className = 'btn ghost';
+        btnDiscard.textContent = 'Start fresh';
+        banner.appendChild(btnRestore);
+        banner.appendChild(btnDiscard);
+        const setup = document.querySelector('.setup');
+        setup.insertBefore(banner, setup.querySelector('.setup-grid'));
+        btnRestore.addEventListener('click', () => { banner.remove(); restoreHostSession(saved); });
+        btnDiscard.addEventListener('click', () => { clearSession(); banner.remove(); });
+      }
+    })();
   </script>
 </body>
 </html>
